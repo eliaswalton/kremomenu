@@ -837,6 +837,19 @@
       </div>
 
       <div class="form-group">
+        <label>Método de pago</label>
+        <div class="radio-group">
+          <label class="radio-option active" id="optPayTransfer">
+            <input type="radio" name="ckPayment" value="transfer" checked onchange="onPaymentChange()"> Depósito / transferencia
+          </label>
+          <label class="radio-option" id="optPayLink">
+            <input type="radio" name="ckPayment" value="link" onchange="onPaymentChange()"> Link de pago
+          </label>
+        </div>
+        <div class="delivery-note" id="payLinkNote" style="display:none;">Al enviar el pedido por WhatsApp, te generamos y enviamos un <strong>link de pago</strong> por ese mismo chat. Tu pedido se confirma una vez que se complete el pago.</div>
+      </div>
+
+      <div class="form-group" id="bankGroup">
         <label>Datos para depósito</label>
         <div class="bank-box">
           Banco: <strong>BAC</strong><br>
@@ -851,7 +864,7 @@
         </div>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" id="receiptGroup">
         <label for="ckReceipt">Comprobante de pago</label>
         <input type="file" id="ckReceipt" accept="image/*">
         <div class="file-hint">En navegadores compatibles, al confirmar copiamos la imagen a tu portapapeles: en el chat de WhatsApp que se abre, mantené presionado el campo de texto y elegí "Pegar" (o Ctrl+V en computadora) para adjuntarla. Si tu navegador no lo soporta, te lo recordamos para que la adjuntes manualmente.</div>
@@ -1421,6 +1434,20 @@ function onDeliveryChange(){
   updateCheckoutTotal();
 }
 
+function getPaymentMethod(){
+  const c = document.querySelector('input[name="ckPayment"]:checked');
+  return c ? c.value : 'transfer';
+}
+
+function onPaymentChange(){
+  const isLink = getPaymentMethod() === 'link';
+  document.getElementById('optPayTransfer').classList.toggle('active', !isLink);
+  document.getElementById('optPayLink').classList.toggle('active', isLink);
+  document.getElementById('payLinkNote').style.display = isLink ? 'block' : 'none';
+  document.getElementById('bankGroup').style.display = isLink ? 'none' : 'block';
+  document.getElementById('receiptGroup').style.display = isLink ? 'none' : 'block';
+}
+
 function updateCheckoutTotal(){
   const checked = document.querySelector('input[name="ckDelivery"]:checked');
   const fee = checked && checked.value === 'delivery' ? 130 : 0;
@@ -1512,8 +1539,12 @@ async function submitCheckout(){
   // no la bloquee como popup cuando cambiemos su destino más abajo.
   const waWindow = window.open('', '_blank');
 
+  const payMethod = getPaymentMethod();
+  const isPayLink = payMethod === 'link';
+
   const receiptInput = document.getElementById('ckReceipt');
-  const receiptFile = receiptInput.files && receiptInput.files[0];
+  // Con link de pago no hay comprobante que subir
+  const receiptFile = isPayLink ? null : (receiptInput.files && receiptInput.files[0]);
   const submitBtn = document.getElementById('checkoutSubmitBtn');
   const originalBtnText = submitBtn.textContent;
 
@@ -1547,8 +1578,19 @@ async function submitCheckout(){
     ? `\n\nComprobante de pago: ${receiptUrl}`
     : (uploadAttempted ? `\n\nAdjunto el comprobante de pago en este chat.` : '');
 
-  const msg = `Hola Kremó, quiero confirmar este pedido:\n\n`
+  // Alerta que ve primero quien recibe el mensaje (aparece incluso en la vista previa del chat)
+  const payLinkAlert = isPayLink
+    ? `🔔🔔 *ALERTA: GENERAR LINK DE PAGO* 🔔🔔\n`
+      + `👉 El cliente eligió pagar con link. Generá el link por *${money(total)}* y enviáselo por este chat (+504 ${phoneRaw}).\n`
+      + `⏳ Pedido PENDIENTE hasta que se complete el pago.\n\n`
+    : '';
+  const payLine = isPayLink
+    ? `Método de pago: Link de pago (pendiente de generar)\n`
+    : `Método de pago: Depósito / transferencia\n`;
+
+  const msg = `${payLinkAlert}Hola Kremó, quiero confirmar este pedido:\n\n`
     + `${lines.join('\n')}\n\n`
+    + `${payLine}`
     + `Entrega: ${deliveryText}\n`
     + `${addressLine}`
     + `Fecha: ${date}\n`
@@ -1572,6 +1614,8 @@ async function submitCheckout(){
     } else {
       alert('No pudimos subir la imagen automáticamente. Adjuntala manualmente en el chat de WhatsApp que se acaba de abrir.');
     }
+  } else if(isPayLink){
+    alert('¡Listo! Envía el mensaje en WhatsApp y te mandamos el link de pago por ese mismo chat. Tu pedido se confirma cuando se complete el pago.');
   } else if(!uploadAttempted){
     alert('¡Listo! No olvides enviar la captura del comprobante de pago en el chat de WhatsApp.');
   }
